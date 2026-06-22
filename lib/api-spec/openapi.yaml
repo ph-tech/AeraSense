@@ -1,0 +1,599 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: AeraSense Urban Air Intelligence Platform API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: cities
+    description: City and ward operations
+  - name: forecast
+    description: AQI forecast operations
+  - name: enforcement
+    description: Enforcement priority operations
+  - name: inspections
+    description: Field inspection operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /cities:
+    get:
+      operationId: listCities
+      tags: [cities]
+      summary: List supported cities
+      description: Returns the list of cities covered by AeraSense
+      responses:
+        "200":
+          description: List of cities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/City"
+
+  /cities/{cityId}/summary:
+    get:
+      operationId: getCitySummary
+      tags: [cities]
+      summary: Get city-level summary statistics
+      description: Returns aggregated AQI stats, alert counts, and top source for a city
+      parameters:
+        - name: cityId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: City summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CitySummary"
+        "404":
+          description: City not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cities/{cityId}/wards:
+    get:
+      operationId: getCityWards
+      tags: [cities]
+      summary: Get ward-level AQI snapshot
+      description: Returns current AQI, source attribution, and metadata for all wards in a city
+      parameters:
+        - name: cityId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of wards with AQI data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ward"
+        "404":
+          description: City not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cities/{cityId}/forecast:
+    get:
+      operationId: getCityForecast
+      tags: [forecast]
+      summary: Get 24-hour AQI forecast for a city
+      description: Returns hourly AQI forecasts across wards, fused from Open-Meteo weather data and modelled dispersion
+      parameters:
+        - name: cityId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 24-hour forecast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CityForecast"
+        "404":
+          description: City not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cities/{cityId}/weather:
+    get:
+      operationId: getCityWeather
+      tags: [cities]
+      summary: Get current weather conditions for a city
+      description: Returns real weather data from Open-Meteo (wind, humidity, temperature)
+      parameters:
+        - name: cityId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current weather conditions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WeatherConditions"
+        "404":
+          description: City not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /cities/{cityId}/enforcement:
+    get:
+      operationId: getEnforcementPriorities
+      tags: [enforcement]
+      summary: Get today's enforcement priority list for a city
+      description: Returns ranked zones by intervention impact — construction sites, industrial stacks, or traffic corridors to inspect for maximum pollution reduction
+      parameters:
+        - name: cityId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ranked enforcement priority list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EnforcementItem"
+        "404":
+          description: City not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /inspections:
+    get:
+      operationId: listInspections
+      tags: [inspections]
+      summary: List recent field inspections
+      description: Returns inspection records submitted by field officers
+      parameters:
+        - name: cityId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of inspections
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Inspection"
+    post:
+      operationId: createInspection
+      tags: [inspections]
+      summary: Submit a field inspection finding
+      description: Officer uploads findings from an on-site inspection, used as ground truth feedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InspectionInput"
+      responses:
+        "201":
+          description: Inspection created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Inspection"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    City:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+        centerLat:
+          type: number
+        centerLng:
+          type: number
+        wardCount:
+          type: integer
+        stationsCount:
+          type: integer
+      required:
+        - id
+        - name
+        - state
+        - centerLat
+        - centerLng
+        - wardCount
+        - stationsCount
+
+    CitySummary:
+      type: object
+      properties:
+        cityId:
+          type: string
+        avgAqi:
+          type: number
+        maxAqi:
+          type: number
+        wardsInAlert:
+          type: integer
+        totalWards:
+          type: integer
+        topSource:
+          type: string
+        inspectionsToday:
+          type: integer
+        dataFreshness:
+          type: string
+          description: ISO timestamp of last data update
+        aqiCategory:
+          type: string
+          enum: [Good, Satisfactory, Moderate, Poor, Very Poor, Severe]
+        trend:
+          type: string
+          enum: [improving, stable, worsening]
+      required:
+        - cityId
+        - avgAqi
+        - maxAqi
+        - wardsInAlert
+        - totalWards
+        - topSource
+        - inspectionsToday
+        - dataFreshness
+        - aqiCategory
+        - trend
+
+    SourceBreakdown:
+      type: object
+      properties:
+        traffic:
+          type: number
+          description: Percentage contribution 0-100
+        construction:
+          type: number
+        industrial:
+          type: number
+        biomass:
+          type: number
+      required:
+        - traffic
+        - construction
+        - industrial
+        - biomass
+
+    Ward:
+      type: object
+      properties:
+        id:
+          type: string
+        cityId:
+          type: string
+        name:
+          type: string
+        aqi:
+          type: number
+        aqiCategory:
+          type: string
+          enum: [Good, Satisfactory, Moderate, Poor, Very Poor, Severe]
+        dominantSource:
+          type: string
+          enum: [traffic, construction, industrial, biomass]
+        sourceBreakdown:
+          $ref: "#/components/schemas/SourceBreakdown"
+        lat:
+          type: number
+        lng:
+          type: number
+        pm25:
+          type: number
+        pm10:
+          type: number
+        no2:
+          type: ["number", "null"]
+        stationId:
+          type: ["string", "null"]
+          description: Real OpenAQ station ID if available
+        isRealData:
+          type: boolean
+          description: True if backed by real sensor data, false if interpolated
+        updatedAt:
+          type: string
+      required:
+        - id
+        - cityId
+        - name
+        - aqi
+        - aqiCategory
+        - dominantSource
+        - sourceBreakdown
+        - lat
+        - lng
+        - pm25
+        - pm10
+        - no2
+        - stationId
+        - isRealData
+        - updatedAt
+
+    ForecastHour:
+      type: object
+      properties:
+        hour:
+          type: string
+          description: ISO timestamp for this hour
+        aqi:
+          type: number
+        aqiCategory:
+          type: string
+          enum: [Good, Satisfactory, Moderate, Poor, Very Poor, Severe]
+        pm25:
+          type: number
+        pm10:
+          type: number
+        windSpeed:
+          type: number
+        windDirection:
+          type: number
+      required:
+        - hour
+        - aqi
+        - aqiCategory
+        - pm25
+        - pm10
+        - windSpeed
+        - windDirection
+
+    CityForecast:
+      type: object
+      properties:
+        cityId:
+          type: string
+        generatedAt:
+          type: string
+        peakHour:
+          type: string
+          description: Hour when AQI is forecast to be worst
+        peakAqi:
+          type: number
+        hours:
+          type: array
+          items:
+            $ref: "#/components/schemas/ForecastHour"
+        dataSource:
+          type: string
+          description: e.g. "Open-Meteo + dispersion model"
+      required:
+        - cityId
+        - generatedAt
+        - peakHour
+        - peakAqi
+        - hours
+        - dataSource
+
+    WeatherConditions:
+      type: object
+      properties:
+        cityId:
+          type: string
+        temperature:
+          type: number
+          description: Celsius
+        humidity:
+          type: number
+          description: Percentage 0-100
+        windSpeed:
+          type: number
+          description: km/h
+        windDirection:
+          type: number
+          description: Degrees 0-360
+        windDirectionLabel:
+          type: string
+          description: e.g. "NE", "SW"
+        description:
+          type: string
+        visibility:
+          type: ["number", "null"]
+          description: km
+        updatedAt:
+          type: string
+      required:
+        - cityId
+        - temperature
+        - humidity
+        - windSpeed
+        - windDirection
+        - windDirectionLabel
+        - description
+        - visibility
+        - updatedAt
+
+    EnforcementItem:
+      type: object
+      properties:
+        rank:
+          type: integer
+        wardId:
+          type: string
+        wardName:
+          type: string
+        cityId:
+          type: string
+        sourceType:
+          type: string
+          enum: [traffic, construction, industrial, biomass]
+        confidence:
+          type: number
+          description: Model confidence 0-1
+        estimatedContribution:
+          type: number
+          description: Estimated AQI contribution from this source
+        siteName:
+          type: ["string", "null"]
+          description: Name of specific site if identified
+        siteCount:
+          type: integer
+          description: Number of registered sites of this type in the ward
+        gpsLat:
+          type: number
+        gpsLng:
+          type: number
+        currentAqi:
+          type: number
+        reason:
+          type: string
+          description: Human-readable rationale for this ranking
+      required:
+        - rank
+        - wardId
+        - wardName
+        - cityId
+        - sourceType
+        - confidence
+        - estimatedContribution
+        - siteName
+        - siteCount
+        - gpsLat
+        - gpsLng
+        - currentAqi
+        - reason
+
+    InspectionInput:
+      type: object
+      properties:
+        wardId:
+          type: string
+        cityId:
+          type: string
+        siteName:
+          type: string
+        sourceType:
+          type: string
+          enum: [traffic, construction, industrial, biomass]
+        findings:
+          type: string
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        officerName:
+          type: string
+        actionTaken:
+          type: ["string", "null"]
+      required:
+        - wardId
+        - cityId
+        - siteName
+        - sourceType
+        - findings
+        - severity
+        - officerName
+
+    Inspection:
+      type: object
+      properties:
+        id:
+          type: integer
+        wardId:
+          type: string
+        cityId:
+          type: string
+        siteName:
+          type: string
+        sourceType:
+          type: string
+          enum: [traffic, construction, industrial, biomass]
+        findings:
+          type: string
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        officerName:
+          type: string
+        actionTaken:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - wardId
+        - cityId
+        - siteName
+        - sourceType
+        - findings
+        - severity
+        - officerName
+        - actionTaken
+        - createdAt
